@@ -42,28 +42,43 @@ def main() -> None:
         for u, v, w in zip(
             nums[3:edge_end:3], nums[4:edge_end:3], nums[5:edge_end:3]
         ):
-            adj[u].append((w << shift) + v)
+            if u != v:
+                adj[u].append((w << shift) + v)
 
         by_src = {}
         for s, t in zip(qs, qt):
-            if s != t and adj[s]:
-                ts = by_src.get(s)
-                if ts is None:
-                    by_src[s] = {t}
-                else:
-                    ts.add(t)
+            ts = by_src.get(s)
+            if ts is None:
+                by_src[s] = {t}
+            else:
+                ts.add(t)
 
-        empty = {}
-        results = [empty] * n
+        results = [None] * n
+        run_sources = []
 
-        if by_src:
+        # Handle trivial sources before Dijkstra:
+        # (1) every queried target equals the source -> answer 0
+        # (2) source has no outgoing edges to other nodes -> 0 for self, -1 for others
+        for s, targets in by_src.items():
+            has_self = s in targets
+            if has_self:
+                if len(targets) == 1:
+                    results[s] = {s: "0"}
+                    continue
+                targets.discard(s)
+            if not adj[s]:
+                results[s] = {s: "0"} if has_self else {}
+                continue
+            run_sources.append((s, targets, has_self))
+
+        if run_sources:
             inf = 1 << 100
             dist = [inf] * n
             touched = []
             touched_append = touched.append
-            src_rem = len(by_src)
+            src_rem = len(run_sources)
 
-            for s, targets in by_src.items():
+            for s, targets, has_self in run_sources:
                 src_rem -= 1
                 if touched:
                     for x in touched:
@@ -76,53 +91,87 @@ def main() -> None:
 
                 if src_rem:
                     touched_append(s)
-                    while pq:
-                        du = heappop(pq)
-                        u = du & mask
-                        if du != dist[u]:
-                            continue
-                        if u in targets:
-                            rem -= 1
-                            if not rem:
+                    if rem == 1:
+                        t0 = next(iter(targets))
+                        while pq:
+                            du = heappop(pq)
+                            u = du & mask
+                            if du != dist[u]:
+                                continue
+                            if u == t0:
                                 break
-                        ds = du - u
-                        for vw in adj[u]:
-                            ndv = ds + vw
-                            v = vw & mask
-                            if ndv < dist[v]:
-                                dist[v] = ndv
-                                touched_append(v)
-                                heappush(pq, ndv)
+                            ds = du - u
+                            for vw in adj[u]:
+                                ndv = ds + vw
+                                v = vw & mask
+                                if ndv < dist[v]:
+                                    dist[v] = ndv
+                                    touched_append(v)
+                                    heappush(pq, ndv)
+                    else:
+                        while pq:
+                            du = heappop(pq)
+                            u = du & mask
+                            if du != dist[u]:
+                                continue
+                            if u in targets:
+                                rem -= 1
+                                if not rem:
+                                    break
+                            ds = du - u
+                            for vw in adj[u]:
+                                ndv = ds + vw
+                                v = vw & mask
+                                if ndv < dist[v]:
+                                    dist[v] = ndv
+                                    touched_append(v)
+                                    heappush(pq, ndv)
                 else:
-                    while pq:
-                        du = heappop(pq)
-                        u = du & mask
-                        if du != dist[u]:
-                            continue
-                        if u in targets:
-                            rem -= 1
-                            if not rem:
+                    if rem == 1:
+                        t0 = next(iter(targets))
+                        while pq:
+                            du = heappop(pq)
+                            u = du & mask
+                            if du != dist[u]:
+                                continue
+                            if u == t0:
                                 break
-                        ds = du - u
-                        for vw in adj[u]:
-                            ndv = ds + vw
-                            v = vw & mask
-                            if ndv < dist[v]:
-                                dist[v] = ndv
-                                heappush(pq, ndv)
+                            ds = du - u
+                            for vw in adj[u]:
+                                ndv = ds + vw
+                                v = vw & mask
+                                if ndv < dist[v]:
+                                    dist[v] = ndv
+                                    heappush(pq, ndv)
+                    else:
+                        while pq:
+                            du = heappop(pq)
+                            u = du & mask
+                            if du != dist[u]:
+                                continue
+                            if u in targets:
+                                rem -= 1
+                                if not rem:
+                                    break
+                            ds = du - u
+                            for vw in adj[u]:
+                                ndv = ds + vw
+                                v = vw & mask
+                                if ndv < dist[v]:
+                                    dist[v] = ndv
+                                    heappush(pq, ndv)
 
-                results[s] = {
+                res_s = {
                     t: str(dist[t] >> shift)
                     for t in targets
                     if dist[t] is not inf
                 }
+                if has_self:
+                    res_s[s] = "0"
+                results[s] = res_s
 
         out_bytes = (
-            "\n".join(
-                "0" if s == t else results[s].get(t, "-1")
-                for s, t in zip(qs, qt)
-            )
-            + "\n"
+            "\n".join(results[s].get(t, "-1") for s, t in zip(qs, qt)) + "\n"
         ).encode("ascii")
 
     try:
